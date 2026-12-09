@@ -55,9 +55,10 @@ Under **Add details → Create event template**, set the event properties below.
 | `event.type` | Select **Error** if shown as a friendly label. The verified Settings API value is `ERROR_EVENT`. |
 | `event.description` | For example, “The library Gateway reported HTTP 5xx during the RCA lab.” |
 | `dt.smartscape_source.id` | This alert’s own `SERVICE-...` ID. The host ID belongs in the DQL filter. |
-| `dt.event.allow_davis_merge` | `true` |
 
-Save and enable each alert. The actor or owner must have permission to read the relevant Grail logs and bucket. If the UI exposes an **Allow merge** control, enable it. Keep the root-cause entity unset so Davis determines it from the observed signals. [Advanced custom alerts](https://docs.dynatrace.com/docs/dynatrace-intelligence/anomaly-detection/anomaly-detection-app/configure-an-advanced-ad) · [Davis merge property](https://docs.dynatrace.com/docs/dynatrace-intelligence/root-cause-analysis/event-analysis-and-correlation)
+Leave `dt.event.allow_davis_merge` out of the manual event properties. If the editor offers a dedicated **Allow merge** control, turn it on. Otherwise, leave merge at the platform default and verify correlation in step 4. The Settings API lab templates specify the merge property explicitly.
+
+Save and enable each alert. The actor or owner must have permission to read the relevant Grail logs and bucket. Keep the root-cause entity unset so Davis determines it from the observed signals. [Advanced custom alerts](https://docs.dynatrace.com/docs/dynatrace-intelligence/anomaly-detection/anomaly-detection-app/configure-an-advanced-ad) · [Davis merge property](https://docs.dynatrace.com/docs/dynatrace-intelligence/root-cause-analysis/event-analysis-and-correlation)
 
 ## 3. Trigger the outage
 
