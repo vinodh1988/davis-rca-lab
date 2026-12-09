@@ -1,0 +1,4 @@
+fetch spans, from: -2h
+| filter toString(trace.id) == "YOUR_TRACE_ID"
+| sort start_time asc
+| fields service.name, span.kind, span.name, http.response.status_code, duration, trace.id

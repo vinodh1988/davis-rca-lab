@@ -1,0 +1,11 @@
+fetch logs, bucket: "default_logs", from:-2h
+| fieldsAdd marker=indexOf(content, "{\"lab\":\"davis-rca-lab\"")
+| filter marker >= 0
+| fieldsAdd payload=substring(content, from:marker)
+| parse payload, "JSON:entry"
+| filter toString(entry[event]) == "availability"
+| filter toString(entry[run_id]) == "YOUR_RUN_ID"
+| fields timestamp, service=toString(entry[service]), phase=toString(entry[phase]),
+    status=toLong(entry[http_status]), reason=toString(entry[reason]),
+    request_id=toString(entry[request_id]), trace_id=toString(entry[trace_id])
+| sort timestamp desc

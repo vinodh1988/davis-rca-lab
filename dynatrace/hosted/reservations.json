@@ -1,0 +1,71 @@
+{
+  "schemaId": "builtin:davis.anomaly-detectors",
+  "scope": "environment",
+  "value": {
+    "enabled": true,
+    "title": "Davis RCA Lab: reservations errors",
+    "source": "Davis RCA Lab",
+    "description": "Correlate ERROR events across the isolated library service chain.",
+    "executionSettings": {
+      "actor": "845a6132-ea2c-4fc1-b836-68b2ed543eb7",
+      "queryOffset": 3
+    },
+    "analyzer": {
+      "name": "dt.statistics.ui.anomaly_detection.StaticThresholdAnomalyDetectionAnalyzer",
+      "input": [
+        {
+          "key": "query",
+          "value": "fetch logs, bucket: \"default_logs\"\n| filter toString(dt.smartscape.host) == \"HOST-FD32B9D92BF0EF98\" and log.source == \"Container Output\"\n| fieldsAdd marker=indexOf(content, \"{\\\"lab\\\":\\\"davis-rca-lab\\\"\")\n| filter marker >= 0\n| fieldsAdd payload=substring(content, from:marker)\n| parse payload, \"JSON:entry\"\n| filter toString(entry[service]) == \"rca-library-reservations\" and toLong(entry[http_status]) >= 500\n| makeTimeseries failures=count(default: 0), interval: 1m, nonempty: true"
+        },
+        {
+          "key": "threshold",
+          "value": "0"
+        },
+        {
+          "key": "alertCondition",
+          "value": "ABOVE"
+        },
+        {
+          "key": "alertOnMissingData",
+          "value": "false"
+        },
+        {
+          "key": "violatingSamples",
+          "value": "1"
+        },
+        {
+          "key": "slidingWindow",
+          "value": "3"
+        },
+        {
+          "key": "dealertingSamples",
+          "value": "2"
+        }
+      ]
+    },
+    "eventTemplate": {
+      "properties": [
+        {
+          "key": "event.name",
+          "value": "Davis RCA Lab: reservations errors"
+        },
+        {
+          "key": "event.description",
+          "value": "The library reservations reported an HTTP 5xx during the RCA lab."
+        },
+        {
+          "key": "event.type",
+          "value": "ERROR_EVENT"
+        },
+        {
+          "key": "dt.event.allow_davis_merge",
+          "value": "true"
+        },
+        {
+          "key": "dt.smartscape_source.id",
+          "value": "SERVICE-BCD785D7DB894715"
+        }
+      ]
+    }
+  }
+}

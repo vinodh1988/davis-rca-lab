@@ -1,0 +1,6 @@
+fetch logs, bucket: "default_logs", from: -2h
+| filter log.source == "Container Output"
+  and contains(content, "davis-rca-lab")
+| summarize records=count(), latest=max(timestamp),
+    by:{host_id=toString(dt.smartscape.host), container.name}
+| sort latest desc

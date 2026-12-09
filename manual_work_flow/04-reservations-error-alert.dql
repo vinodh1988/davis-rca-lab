@@ -1,0 +1,8 @@
+fetch logs, bucket: "default_logs"
+| filter toString(dt.smartscape.host) == "HOST-REPLACE_WITH_YOURS" and log.source == "Container Output"
+| fieldsAdd marker=indexOf(content, "{\"lab\":\"davis-rca-lab\"")
+| filter marker >= 0
+| fieldsAdd payload=substring(content, from:marker)
+| parse payload, "JSON:entry"
+| filter toString(entry[service]) == "rca-library-reservations" and toLong(entry[http_status]) >= 500
+| makeTimeseries failures=count(default: 0), interval: 1m, nonempty: true

@@ -1,0 +1,6 @@
+fetch spans, from: -2h
+| filter startsWith(service.name, "rca-library-") and span.kind == "server"
+| fieldsAdd entity_id=toString(dt.smartscape.service)
+| filter isNotNull(entity_id)
+| summarize spans=count(), by:{service.name,entity_id}
+| sort service.name asc

@@ -1,0 +1,6 @@
+fetch dt.davis.problems, from: -2h
+| filter contains(event.name, "Davis RCA Lab:")
+| filter not(dt.davis.is_duplicate)
+| sort timestamp desc
+| fields timestamp, display_id, event.name, event.status, dt.davis.event_ids,
+    smartscape.affected_entities, root_cause.smartscape_entity

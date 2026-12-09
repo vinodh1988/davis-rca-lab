@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A participant guide to investigating a library outage with Dynatrace Davis AI, logs, traces and Smartscape.">
+<title>Davis AI | Root-Cause Lab Participant Guide</title>
+<style>
+:root{color-scheme:light;--ink:#15263b;--muted:#40576d;--line:#d8e3ed;--blue:#145479;--green:#106658;--surface:#f3f6fa;font:16px/1.65 system-ui,sans-serif;color:var(--ink);background:var(--surface)}
+*{box-sizing:border-box}body{margin:0}a{color:var(--blue);text-underline-offset:.19em}a:focus-visible,summary:focus-visible{outline:3px solid #287eae;outline-offset:4px}
+.wrap{width:min(64rem,100% - 2rem);margin-inline:auto}.hero{background:#15334c;color:#fff;padding:2.6rem 0 2rem}.hero p{max-width:47rem;color:#e0edf6}.hero nav{display:flex;gap:.6rem 1.2rem;flex-wrap:wrap;margin-top:1.2rem}.hero a{color:#a6ebd8}.label{font-weight:750;font-size:.9rem;letter-spacing:.07em;text-transform:uppercase;color:#addfcf}
+h1{font-size:clamp(2rem,6vw,3.8rem);margin:.35rem 0;line-height:1.04;max-width:15ch;letter-spacing:-.04em}h2{font-size:1.55rem;line-height:1.25;margin:.2rem 0 .8rem}h3{font-size:1.08rem;line-height:1.35;margin:1.1rem 0 .4rem}p,ol,ul{margin:.55rem 0 1rem}main{padding-block:1.15rem 2rem}
+section{background:white;border:1px solid var(--line);border-radius:.6rem;padding:clamp(1rem,4vw,1.8rem);margin-bottom:1rem;scroll-margin-top:1rem}.callout{background:#e7f4f0;border-left:4px solid var(--green);padding:.7rem .95rem;border-radius:.25rem}.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;padding:0;list-style:none}.flow li{border-top:3px solid var(--green);background:#eef5f8;padding:.65rem;border-radius:.35rem;min-width:0;overflow-wrap:anywhere}.flow small{display:block;color:var(--muted);font-size:.9rem}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}pre{background:#122a42;color:#f1f7ff;border-radius:.45rem;padding:.8rem 1rem;overflow-x:auto;line-height:1.55;margin:.7rem 0 1rem}pre code{overflow-wrap:normal}
+.table{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{border-bottom:1px solid var(--line);padding:.55rem .65rem;vertical-align:top}thead th{background:#eaf1f7}tbody th{min-width:9rem}details{border-top:1px solid var(--line);padding:.7rem 0}summary{cursor:pointer;font-weight:700}
+@media(max-width:480px){.flow{grid-template-columns:1fr}.hero{padding:1.5rem 0}.wrap{width:calc(100% - 1.25rem)}}
+@media print{body,.hero,section{background:white;color:black}.hero p,.hero a,.label{color:black}.hero nav{display:none}.wrap{width:100%}pre{background:#eef2f6;color:black;white-space:pre-wrap;overflow-wrap:anywhere}section{padding:.5rem .65rem}.callout,pre{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="label">Participant handout · Dynatrace Intelligence</p>
+    <h1>Find the cause of the library outage</h1>
+    <p>Use Davis AI, logs, and distributed traces to investigate why library availability returned HTTP 503. Allow about 30 minutes for the investigation once your instructor has prepared the environment.</p>
+    <nav aria-label="Handout sections"><a href="#start">Get started</a><a href="#steps">Investigation</a><a href="#submit">What to submit</a><a href="#help">Troubleshooting</a></nav>
+  </div>
+</header>
+<main class="wrap">
+<section id="objective">
+  <h2>What you will learn</h2>
+  <p>Separate a user-visible symptom from the service that caused it. Check which events Davis correlated, compare its root-cause finding with a real trace, and provide evidence that the service recovered.</p>
+  <ol class="flow" aria-label="Service call order">
+    <li><strong>Gateway</strong><small>Receives the availability request</small></li>
+    <li><strong>Reservations</strong><small>Calls the downstream service</small></li>
+    <li><strong>Catalog</strong><small>Returns catalog availability</small></li>
+  </ol>
+  <p>All three services emit structured logs and OpenTelemetry spans. The instructor’s Dynatrace setup adds a service-level <code>ERROR</code> signal for each service.</p>
+</section>
+<section id="start">
+  <h2>Get started</h2>
+  <h3>Option A · Join the hosted class lab</h3>
+  <ol>
+    <li>Sign in to the instructor’s Dynatrace environment. You need access to <strong>Problems</strong>, <strong>Notebooks</strong>, <strong>Logs</strong>, and <strong>Distributed Tracing</strong>.</li>
+    <li>Get the <strong>traffic run ID</strong>, <strong>incident time range</strong>, and <strong>time zone</strong> from the instructor. The instructor starts the traffic on the lab VM.</li>
+    <li>Open a Notebook and add a DQL section. Keep Problems open in another tab. Use the run ID and time range throughout the investigation.</li>
+  </ol>
+  <p class="callout">For the instructor’s hosted environment, open <a href="https://dku71769.apps.dynatrace.com/ui/apps/dynatrace.davis.problems">Dynatrace Problems</a>. No server credentials are needed for this path.</p>
+  <details>
+    <summary>Option B · Run your own copy with legacy docker-compose</summary>
+    <p>From the <code>davis-rca-lab</code> folder, start Gateway and its dependencies. If your machine uses the modern plugin, replace <code>docker-compose</code> with <code>docker compose</code>.</p>
+    <pre><code>docker-compose -f docker-compose.yml config -q
+docker-compose -f docker-compose.yml up -d --build rca-library-gateway
+curl -fsS http://127.0.0.1:8095/health
+docker-compose -f docker-compose.yml run --rm traffic traffic --phase-seconds 3 --interval 0.5</code></pre>
+    <p>Retry the health check if the containers are still starting. The short smoke test creates baseline, outage, and recovery requests. The local Collector prints spans. To complete the Davis steps in your own tenant, have your instructor set up Dynatrace log ingestion, trace export, and the three service-scoped detectors first. Those steps are in <code>INSTRUCTOR.md</code>.</p>
+    <p>Once the instructor confirms the tenant setup, run the full exercise and copy its <code>run_id</code>:</p>
+    <pre><code>docker-compose -f docker-compose.yml run --rm traffic traffic --phase-seconds 120 --interval 2</code></pre>
+    <p>When finished on your own machine, stop the stack with <code>docker-compose -f docker-compose.yml down</code>.</p>
+  </details>
+</section>
+<section id="steps">
+  <h2>Investigation steps</h2>
+  <h3>1. Establish the baseline</h3>
+  <p>Paste the query, replace <code>YOUR_RUN_ID</code>, and run it. For a historical replay, remove <code>from: -2h</code> and set the Notebook’s time range to the incident window. Find a baseline request and verify that all three services returned HTTP 200.</p>
+  <pre><code>fetch logs, bucket: "default_logs", from: -2h
+| fieldsAdd marker=indexOf(content, "{\"lab\":\"davis-rca-lab\"")
+| filter marker &gt;= 0
+| fieldsAdd payload=substring(content, from:marker)
+| parse payload, "JSON:entry"
+| filter toString(entry[event]) == "availability"
+  and toString(entry[run_id]) == "YOUR_RUN_ID"
+| fields timestamp, service=toString(entry[service]), phase=toString(entry[phase]),
+    status=toLong(entry[http_status]), reason=toString(entry[reason]),
+    request_id=toString(entry[request_id]), trace_id=toString(entry[trace_id])
+| sort timestamp desc</code></pre>
+  <h3>2. Inspect the Dynatrace problem</h3>
+  <p>In <strong>Problems</strong>, search for <strong>Davis RCA Lab</strong> around the outage. Open the correlated problem and record its ID, title, affected entities, linked events, and root-cause entity if shown. You can check the same fields with DQL:</p>
+  <pre><code>fetch dt.davis.problems, from: -2h
+| filter contains(event.name, "Davis RCA Lab")
+| filter not(dt.davis.is_duplicate)
+| sort timestamp desc
+| fields display_id, event.name, event.status, dt.davis.event_ids,
+    smartscape.affected_entities, root_cause.smartscape_entity</code></pre>
+  <p>Count the IDs in <code>dt.davis.event_ids</code>. The problem title describes a visible symptom. Record the root-cause entity separately.</p>
+  <h3>3. Follow one failed request across the logs</h3>
+  <p>Return to the first query. Append the filter below after <code>fields</code> and before <code>sort</code>. Choose an outage row, copy its request ID and trace ID, then filter for that exact request. Compare the three services’ <code>reason</code> values.</p>
+  <pre><code>| filter phase == "outage" and status == 503
+| filter request_id == "YOUR_REQUEST_ID"</code></pre>
+  <p>Run the first filter by itself to choose a request, then add the second filter with the copied ID.</p>
+  <h3>4. Trace the downstream failure</h3>
+  <p>Open <strong>Distributed Tracing</strong> and search by trace ID, or use this Notebook query. Follow the server spans in call order and compare with a baseline trace. Add one log or span finding that supports your conclusion.</p>
+  <pre><code>fetch spans, from: -2h
+| filter toString(trace.id) == "YOUR_TRACE_ID"
+| sort start_time asc
+| fields service.name, span.kind, span.name, http.response.status_code,
+    duration, trace.id</code></pre>
+  <h3>5. Verify recovery and compare findings</h3>
+  <p>In the first query, use <code>| filter phase == "recovery" and status == 200</code> in place of the outage filters. Find a later successful request and record its ID and timestamp. Check the problem status in Dynatrace. The application can recover before the detector closes the problem, so report the state you observed.</p>
+  <p>Finish with one sentence explaining whether the Davis root-cause entity agrees with your evidence. If the root-cause field is empty, report it and explain what the logs and trace establish.</p>
+</section>
+<section id="submit">
+  <h2>What to submit</h2>
+  <div class="table"><table>
+    <thead><tr><th scope="col">Evidence</th><th scope="col">What to record</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Dynatrace problem</th><td>Problem ID, title, and number of linked events</td></tr>
+      <tr><th scope="row">Automated finding</th><td>Root-cause service or entity ID shown by Davis, if available</td></tr>
+      <tr><th scope="row">Failed request</th><td>One request ID, trace ID, and the evidence that identifies the first failing service</td></tr>
+      <tr><th scope="row">Recovery</th><td>One HTTP 200 request ID and timestamp, with the problem status at the time you checked</td></tr>
+      <tr><th scope="row">Conclusion</th><td>One sentence comparing your finding with Davis’s finding</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section id="help">
+  <h2>Troubleshooting and practice data</h2>
+  <details><summary>No logs or traces</summary><p>Check your Dynatrace environment, run ID and time range. A local Docker run keeps traces in its local Collector until you configure Dynatrace export. Ask your instructor to confirm OneAgent log collection and OTLP trace export.</p></details>
+  <details><summary>No problem yet, or several problem records</summary><p>Allow time for ingestion and alert evaluation. Use the duplicate filter in Step 2. If the three service-scoped signals remain separate, record that observation and ask your instructor to check detector scope, service topology, and tenant RCA availability.</p></details>
+  <details><summary>Replay the verified run from 9 December 2026</summary><p>Use the absolute range <strong>07:24–07:36 IST</strong>. Remove the explicit <code>from: -2h</code> from the queries when switching the Notebook to that range.</p>
+    <ul><li>Traffic run <code>87b00a508975</code></li><li>Problem <code>P-26120993</code></li><li>Example failed request <code>9a62de0faf4747ebabab6d9bb8e8fe83</code></li><li>Example trace <code>0a529eb2acb705f1c2d9e78bc66de374</code></li></ul>
+    <p>Check your findings with the instructor after completing the worksheet. The source project’s <code>VERIFICATION.md</code> contains the validated answer.</p>
+  </details>
+</section>
+</main>
+</body>
+</html>

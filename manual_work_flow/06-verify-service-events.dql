@@ -1,0 +1,5 @@
+fetch dt.davis.events, from: -2h
+| filter startsWith(event.name, "Davis RCA Lab:")
+| sort timestamp desc
+| fields timestamp, event.id, event.name, event.type, event.category,
+    event.status, dt.smartscape_source.id

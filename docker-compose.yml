@@ -1,0 +1,63 @@
+version: "2.4"
+
+x-app: &app
+  build: .
+  image: davis-rca-lab:local
+  init: true
+  read_only: true
+  mem_limit: 128m
+  environment:
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${RCA_OTLP_ENDPOINT:-http://rca-collector:4318/v1/traces}
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: ${RCA_OTLP_HEADERS:-}
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "2"
+
+x-health: &health
+  test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health', timeout=2).close()"]
+  interval: 3s
+  timeout: 3s
+  retries: 12
+
+services:
+  rca-collector:
+    image: otel/opentelemetry-collector:0.166.0
+    mem_limit: 128m
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector.yml:/etc/otelcol/config.yaml:ro
+
+  rca-library-catalog:
+    <<: *app
+    command: ["rca-library-catalog"]
+    healthcheck: *health
+    depends_on:
+      rca-collector:
+        condition: service_started
+
+  rca-library-reservations:
+    <<: *app
+    command: ["rca-library-reservations"]
+    healthcheck: *health
+    depends_on:
+      rca-library-catalog:
+        condition: service_healthy
+
+  rca-library-gateway:
+    <<: *app
+    command: ["rca-library-gateway"]
+    healthcheck: *health
+    ports:
+      - "127.0.0.1:${RCA_PORT:-8095}:8080"
+    depends_on:
+      rca-library-reservations:
+        condition: service_healthy
+
+  traffic:
+    <<: *app
+    command: ["traffic"]
+    depends_on:
+      rca-library-gateway:
+        condition: service_healthy

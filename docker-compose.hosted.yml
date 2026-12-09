@@ -1,0 +1,16 @@
+version: "2.4"
+
+services:
+  rca-library-catalog:
+    networks: [default, parcel_telemetry]
+  rca-library-reservations:
+    networks: [default, parcel_telemetry]
+  rca-library-gateway:
+    networks: [default, parcel_telemetry]
+  traffic:
+    networks: [default, parcel_telemetry]
+
+networks:
+  parcel_telemetry:
+    external:
+      name: dynatrace-log-project_default
